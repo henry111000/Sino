@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Controlador de Sinos • ESP32</title>
+  <style>
+    :root{
+      --bg:#0f172a;           /* slate-900 */
+      --panel:#111827;        /* gray-900 */
+      --muted:#94a3b8;        /* slate-400 */
+      --text:#e5e7eb;         /* gray-200 */
+      --accent:#22c55e;       /* green-500 */
+      --warn:#f59e0b;         /* amber-500 */
+      --danger:#ef4444;       /* red-500 */
+      --card:#0b1224;         /* custom dark */
+      --card2:#0c1228;
+      --ok:#10b981;           /* emerald-500 */
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(180deg,var(--bg),#0b1020);color:var(--text);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu;}
+    header{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid #1f2937;background:rgba(17,24,39,.6);backdrop-filter:blur(6px);position:sticky;top:0;z-index:5}
+    .title{display:flex;align-items:center;gap:12px;font-weight:700}
+    .title svg{width:26px;height:26px}
+    .status{display:flex;gap:8px;align-items:center}
+    .badge{padding:4px 10px;border-radius:999px;background:#111827;border:1px solid #1f2937;color:var(--muted)}
+    .badge.ok{color:#052e16;background:rgba(34,197,94,.2);border-color:#14532d}
+    .badge.err{color:#450a0a;background:rgba(239,68,68,.2);border-color:#7f1d1d}
+    .container{padding:16px;max-width:1200px;margin:0 auto}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+    .card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid #1f2937;border-radius:16px;padding:14px;box-shadow:0 2px 16px rgba(0,0,0,.25)}
+    .card h3{margin:0 0 10px;font-size:16px;display:flex;align-items:center;justify-content:space-between}
+    .rows{display:grid;gap:8px}
+    .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .kvs{display:flex;gap:6px;flex-wrap:wrap}
+    .kv{display:inline-flex;gap:6px;align-items:center;padding:4px 8px;border-radius:10px;background:#111827;border:1px solid #222}
+    .kv small{color:var(--muted)}
+    .io{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:10px;border:1px solid #1f2937}
+    .io.on{background:rgba(16,185,129,.1);border-color:#065f46}
+    .io.off{background:rgba(239,68,68,.1);border-color:#7f1d1d}
+    .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    button{all:unset;cursor:pointer;padding:8px 12px;border-radius:10px;border:1px solid #1f2937;background:#0a0f22;transition:.15s}
+    button:hover{transform:translateY(-1px)}
+    .b-primary{background:linear-gradient(180deg,#16a34a,#15803d);border-color:#065f46}
+    .b-warn{background:linear-gradient(180deg,#f59e0b,#b45309);border-color:#7c2d12}
+    .b-danger{background:linear-gradient(180deg,#ef4444,#b91c1c);border-color:#7f1d1d}
+    .b-ghost{background:#0b1120}
+    .b-muted{background:#0b1120;color:var(--muted)}
+    input[type="number"]{width:100%;padding:8px 10px;border-radius:10px;border:1px solid #1f2937;background:#0b1120;color:var(--text)}
+    label{display:block;color:var(--muted);font-size:12px;margin-bottom:6px}
+    .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .logs{height:260px;overflow:auto;background:#0a0f21;border:1px solid #1f2937;border-radius:12px;padding:10px;font-family:ui-monospace,Consolas,monospace}
+    .log{white-space:pre;}
+    .log .ts{color:#60a5fa}
+    .log .lvl-I{color:#a7f3d0}
+    .log .lvl-W{color:#fde68a}
+    .log .lvl-E{color:#fecaca}
+    .toolbar{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin:8px 0}
+    .footer{color:var(--muted);text-align:center;padding:20px}
+    .chip{padding:2px 8px;border-radius:999px;border:1px solid #334155}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 1 0 8"/><path d="M6 8a 6 6 0 0 0 0 8"/><path d="M10 21h4"/><path d="M2 8a10 10 0 0 1 20 0 2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/></svg>
+      <div>
+        <div>Controlador de Sinos — ESP32</div>
+        <small class="muted">Dashboard • Estados • Logs • Controles</small>
+      </div>
+    </div>
+    <div class="status">
+      <span id="conn" class="badge err">desconectado</span>
+      <span id="uptime" class="badge">uptime: --</span>
+      <span id="seg" class="badge">segurança: -- ms</span>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="grid" id="cards">
+      <!-- cartões dos sinos inseridos via JS -->
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3>Logs em tempo real
+        <span class="chip" id="logCount">0 linhas</span>
+      </h3>
+      <div class="toolbar">
+        <label style="display:flex;align-items:center;gap:6px">
+          <input id="pauseLogs" type="checkbox" /> Pausar autoscroll
+        </label>
+        <button class="b-muted" id="clearLogs">Limpar</button>
+      </div>
+      <div class="logs" id="logs"></div>
+    </div>
+
+    <div class="grid" style="margin-top:16px">
+      <div class="card">
+        <h3>Tempo Máximo de Segurança</h3>
+        <div class="two">
+          <div>
+            <label for="seguranca">TEMPO_MAXIMO_SEGURANCA (ms)</label>
+            <input type="number" id="seguranca" min="50" step="50" value="2000" />
+          </div>
+          <div style="display:flex;align-items:flex-end;gap:8px">
+            <button class="b-primary" id="btnSalvarSeg">Salvar</button>
+            <button class="b-ghost" id="btnSync">Sincronizar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Ajuda rápida</h3>
+        <div class="rows">
+          <div class="row"><span>Snapshot</span><span class="chip">type: "snapshot"</span></div>
+          <div class="row"><span>Atualizações</span><span class="chip">type: "update"</span></div>
+          <div class="row"><span>Logs</span><span class="chip">type: "log"</span></div>
+          <div class="row"><span>Comandos</span><span class="chip">kick | impulso | stop | set_tempos | set_seg | sync</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">Feito para ESP32 • WebSocket em <code>/ws</code> • Salvar este arquivo no SPIFFS/LittleFS</div>
+  </div>
+
+  <script>
+    const elCards = document.getElementById('cards');
+    const elConn  = document.getElementById('conn');
+    const elUptime= document.getElementById('uptime');
+    const elSeg   = document.getElementById('seg');
+    const elLogs  = document.getElementById('logs');
+    const elPause = document.getElementById('pauseLogs');
+    const elClear = document.getElementById('clearLogs');
+    const elSegInput = document.getElementById('seguranca');
+    const elBtnSalvarSeg = document.getElementById('btnSalvarSeg');
+    const elBtnSync = document.getElementById('btnSync');
+    const elLogCount = document.getElementById('logCount');
+
+    let WS = null;
+    let reconnectTimer = null;
+    let state = {
+      qtd: 0,
+      tempoMaximoSeguranca: 2000,
+      sinos: []
+    };
+    let logLines = 0;
+
+    function fmtMs(ms){
+      if(ms==null) return '--';
+      if(ms<1000) return ms+" ms";
+      const s=(ms/1000).toFixed(2);
+      return s+" s";
+    }
+
+    function connect(){
+      try{ if(WS) WS.close(); }catch(e){}
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      const url = proto + '://' + location.host + '/ws';
+      WS = new WebSocket(url);
+
+      WS.onopen = () => {
+        elConn.textContent = 'conectado';
+        elConn.classList.remove('err');
+        elConn.classList.add('ok');
+        send({cmd:'sync'});
+      };
+
+      WS.onclose = () => {
+        elConn.textContent = 'desconectado';
+        elConn.classList.remove('ok');
+        elConn.classList.add('err');
+        if(reconnectTimer) clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(connect, 1500);
+      };
+
+      WS.onerror = () => {
+        elConn.textContent = 'erro';
+        elConn.classList.remove('ok');
+        elConn.classList.add('err');
+      };
+
+      WS.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          handleMsg(msg);
+        } catch(err){
+          appendLog('E', 'JSON inválido: '+err);
+        }
+      };
+    }
+
+    function send(obj){
+      try{ WS && WS.readyState===1 && WS.send(JSON.stringify(obj)); }catch(e){}
+    }
+
+    function handleMsg(msg){
+      switch(msg.type){
+        case 'snapshot':
+          state.qtd = msg.qtd || (msg.sinos? msg.sinos.length:0);
+          state.sinos = msg.sinos || [];
+          state.tempoMaximoSeguranca = msg.tempoMaximoSeguranca ?? state.tempoMaximoSeguranca;
+          renderAll();
+          break;
+        case 'update':
+          if(msg.changes && typeof msg.changes.i === 'number'){
+            const i = msg.changes.i;
+            if(!state.sinos[i]) state.sinos[i] = { i };
+            Object.assign(state.sinos[i], msg.changes);
+            renderCard(i);
+          }
+          if(typeof msg.tempoMaximoSeguranca === 'number'){
+            state.tempoMaximoSeguranca = msg.tempoMaximoSeguranca;
+            elSeg.textContent = 'segurança: ' + state.tempoMaximoSeguranca + ' ms';
+            elSegInput.value = state.tempoMaximoSeguranca;
+          }
+          if(typeof msg.uptime === 'number'){
+            elUptime.textContent = 'uptime: ' + fmtMs(msg.uptime);
+          }
+          break;
+        case 'log':
+          appendLog(msg.level || 'I', msg.msg || '');
+          break;
+        default:
+          appendLog('W', 'Mensagem desconhecida: '+JSON.stringify(msg));
+      }
+    }
+
+    function appendLog(level, text){
+      const line = document.createElement('div');
+      line.className = 'log';
+      const ts = new Date();
+      const hh = String(ts.getHours()).padStart(2,'0');
+      const mm = String(ts.getMinutes()).padStart(2,'0');
+      const ss = String(ts.getSeconds()).padStart(2,'0');
+      const ms = String(ts.getMilliseconds()).padStart(3,'0');
+      line.innerHTML = `<span class="ts">${hh}:${mm}:${ss}.${ms}</span> <span class="lvl-${level}">[${level}]</span> ${text}`;
+      elLogs.appendChild(line);
+      logLines++;
+      elLogCount.textContent = logLines + ' linhas';
+      if(!elPause.checked) elLogs.scrollTop = elLogs.scrollHeight;
+    }
+
+    function renderAll(){
+      elSeg.textContent = 'segurança: ' + (state.tempoMaximoSeguranca ?? '--') + ' ms';
+      if(typeof state.tempoMaximoSeguranca === 'number') elSegInput.value = state.tempoMaximoSeguranca;
+
+      elCards.innerHTML = '';
+      (state.sinos||[]).forEach((_,i)=>{
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.id = 'sino-'+i;
+        card.innerHTML = `
+          <h3>Sino ${i+1}
+            <span class="kvs">
+              <span class="kv"><small>kick</small><b id="kv-kick-${i}">--</b></span>
+              <span class="kv"><small>impulso</small><b id="kv-imp-${i}">--</b></span>
+            </span>
+          </h3>
+          <div class="rows">
+            <div class="row"><span>Botão</span><span id="io-botao-${i}" class="io off">OFF</span></div>
+            <div class="row"><span>Sentido</span><span id="io-sentido-${i}" class="io off">INCORRETO</span></div>
+            <div class="row"><span>Motor</span><span id="io-motor-${i}" class="io off">DESLIGADO</span></div>
+            <div class="two">
+              <div>
+                <label>tempoKick (ms)</label>
+                <input type="number" min="50" step="10" id="in-kick-${i}">
+              </div>
+              <div>
+                <label>tempoImpulso (ms)</label>
+                <input type="number" min="50" step="10" id="in-imp-${i}">
+              </div>
+            </div>
+            <div class="btns">
+              <button class="b-primary" id="b-kick-${i}">Kick</button>
+              <button class="b-warn"   id="b-imp-${i}">Impulso</button>
+              <button class="b-danger" id="b-stop-${i}">Parar</button>
+              <button class="b-ghost"  id="b-salvar-${i}">Salvar tempos</button>
+            </div>
+          </div>`;
+        elCards.appendChild(card);
+        bindCard(i);
+        renderCard(i);
+      });
+    }
+
+    function bindCard(i){
+      qs(`#b-kick-${i}`).addEventListener('click', ()=> send({cmd:'kick', i}));
+      qs(`#b-imp-${i}`).addEventListener('click',  ()=> send({cmd:'impulso', i}));
+      qs(`#b-stop-${i}`).addEventListener('click', ()=> send({cmd:'stop', i}));
+      qs(`#b-salvar-${i}`).addEventListener('click', ()=>{
+        const tempoKick = num(`#in-kick-${i}`);
+        const tempoImpulso = num(`#in-imp-${i}`);
+        if(Number.isFinite(tempoKick) && Number.isFinite(tempoImpulso)){
+          send({cmd:'set_tempos', i, tempoKick, tempoImpulso});
+        }
+      });
+    }
+
+    function renderCard(i){
+      const s = state.sinos[i] || {}; 
+      text(`#kv-kick-${i}`, (s.tempoKick??'--'));
+      text(`#kv-imp-${i}`, (s.tempoImpulso??'--'));
+
+      badge(`#io-botao-${i}`, !!s.botao, 'ON', 'OFF');
+      badgeSentido(`#io-sentido-${i}`, !!s.sentido);
+      badge(`#io-motor-${i}`, !!s.motorLigado, 'LIGADO', 'DESLIGADO');
+
+      if(Number.isFinite(s.tempoKick))  val(`#in-kick-${i}`, s.tempoKick);
+      if(Number.isFinite(s.tempoImpulso)) val(`#in-imp-${i}`, s.tempoImpulso);
+    }
+
+    function badge(sel, on, tOn, tOff){
+      const el = qs(sel);
+      el.classList.toggle('on', on);
+      el.classList.toggle('off', !on);
+      el.textContent = on ? tOn : tOff;
+    }
+    function badgeSentido(sel, correto){
+      const el = qs(sel);
+      el.classList.toggle('on', correto);
+      el.classList.toggle('off', !correto);
+      el.textContent = correto ? 'CORRETO' : 'INCORRETO';
+    }
+
+    function text(sel, t){ const el=qs(sel); if(el) el.textContent=t; }
+    function val(sel, v){ const el=qs(sel); if(el) el.value=v; }
+    function qs(sel){ return document.querySelector(sel); }
+    function num(sel){ const v = Number(qs(sel).value); return Number.isFinite(v) ? v : NaN; }
+
+    elClear.addEventListener('click', ()=>{ elLogs.innerHTML=''; logLines=0; elLogCount.textContent='0 linhas'; });
+    elBtnSalvarSeg.addEventListener('click', ()=>{
+      const v = Number(elSegInput.value);
+      if(Number.isFinite(v) && v>0){ send({cmd:'set_seg', tempoMaximoSeguranca:v}); }
+    });
+    elBtnSync.addEventListener('click', ()=> send({cmd:'sync'}));
+
+    connect();
+    setInterval(()=>{ send({cmd:'ping'}); }, 15000);
+  </script>
+</body>
+</html>
